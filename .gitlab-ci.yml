@@ -1,0 +1,183 @@
+image: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+
+variables:
+  UV_CACHE_DIR: .uv-cache
+  POSTGRES_DB: sciencerag_test
+  POSTGRES_USER: sciencerag
+  POSTGRES_PASSWORD: sciencerag
+  POSTGRES_HOST: postgres
+  DATABASE_URL: postgres://sciencerag:sciencerag@postgres:5432/sciencerag_test
+  MONGODB_URL: mongodb://mongo:27017/sciencerag_test
+  MONGO_DB: sciencerag_test
+  REDIS_URL: redis://redis:6379/0
+  CELERY_BROKER_URL: redis://redis:6379/1
+  CELERY_RESULT_BACKEND: redis://redis:6379/2
+  QDRANT_HOST: qdrant
+  QDRANT_PORT: "6333"
+  DJANGO_SECRET_KEY: ci-secret-key-not-for-production
+  DJANGO_SETTINGS_MODULE: config.settings.test
+  LLM_PROVIDER: mock
+  EMBEDDING_PROVIDER: mock
+  EMBEDDING_DIMENSION: "1536"
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+
+cache:
+  key: "${CI_COMMIT_REF_SLUG}"
+  paths:
+    - .uv-cache/
+
+stages:
+  - lint
+  - test
+  - build
+  - deploy
+
+# ─────────────────────────────────────────────
+# LINT
+# ─────────────────────────────────────────────
+ruff:
+  stage: lint
+  script:
+    - uv sync --frozen --dev
+    - uv run ruff check .
+    - uv run ruff format --check .
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+mypy:
+  stage: lint
+  script:
+    - uv sync --frozen --dev
+    - uv run mypy src/ --ignore-missing-imports
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+  allow_failure: true
+
+# ─────────────────────────────────────────────
+# TEST
+# ─────────────────────────────────────────────
+unit-tests:
+  stage: test
+  script:
+    - uv sync --frozen --dev
+    - uv run pytest tests/unit/ -v --cov=src --cov-report=term-missing --cov-report=xml:coverage.xml
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    when: always
+    expire_in: 30 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+integration-tests:
+  stage: test
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+    - name: mongo:8.0
+      alias: mongo
+    - name: redis:7-alpine
+      alias: redis
+    - name: qdrant/qdrant:v1.12.1
+      alias: qdrant
+  script:
+    - uv sync --frozen --dev
+    - uv run python manage.py migrate --noinput
+    - uv run pytest tests/integration/ -v -m integration
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+  allow_failure: false
+
+# ─────────────────────────────────────────────
+# BUILD
+# ─────────────────────────────────────────────
+build-image:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+  script:
+    - docker build -f docker/Dockerfile -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "main" ]; then
+        docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE:latest"
+        docker push "$CI_REGISTRY_IMAGE:latest"
+      fi
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "develop" ]; then
+        docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE:staging"
+        docker push "$CI_REGISTRY_IMAGE:staging"
+      fi
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+# ─────────────────────────────────────────────
+# DEPLOY
+# ─────────────────────────────────────────────
+deploy-staging:
+  stage: deploy
+  image: alpine:3.21
+  environment:
+    name: staging
+    url: https://staging.sciencerag.example.com
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$STAGING_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan -H "$STAGING_HOST" >> ~/.ssh/known_hosts
+  script:
+    - |
+      ssh "$STAGING_USER@$STAGING_HOST" "
+        export IMAGE_TAG=$CI_COMMIT_SHA &&
+        cd /opt/sciencerag &&
+        docker compose -f docker-compose.staging.yml pull web celery &&
+        docker compose -f docker-compose.staging.yml up -d --no-deps web celery
+      "
+  needs:
+    - build-image
+    - unit-tests
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+deploy-production:
+  stage: deploy
+  image: alpine:3.21
+  environment:
+    name: production
+    url: https://sciencerag.example.com
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$PROD_SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan -H "$PROD_HOST" >> ~/.ssh/known_hosts
+  script:
+    - |
+      ssh "$PROD_USER@$PROD_HOST" "
+        export IMAGE_TAG=$CI_COMMIT_SHA &&
+        cd /opt/sciencerag &&
+        docker compose -f docker-compose.prod.yml pull web celery &&
+        docker compose -f docker-compose.prod.yml up -d --no-deps web celery
+      "
+  needs:
+    - build-image
+    - integration-tests
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  when: manual
