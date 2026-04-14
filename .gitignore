@@ -9,6 +9,7 @@ __pycache__/
 dist/
 build/
 .eggs/
+docs/
 
 # Virtual environments
 .venv/
@@ -69,10 +70,11 @@ Desktop.ini
 
 # Celery
 celerybeat-schedule
+celerybeat-schedule-shm
+celerybeat-schedule-wal
 celerybeat.pid
 
 # Uploads / user content
-media/
 *.pdf
 
 # Secrets and credentials
