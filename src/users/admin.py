@@ -16,7 +16,13 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(APIKey)
 class APIKeyAdmin(admin.ModelAdmin):
-    list_display = ["name", "user", "is_active", "created_at", "last_used_at"]
+    list_display = ["name", "key", "user", "is_active", "created_at", "last_used_at"]
     list_filter = ["is_active"]
     search_fields = ["name", "user__email"]
     readonly_fields = ["key", "created_at", "last_used_at"]
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.key:
+            from src.users.auth import generate_api_key
+            obj.key = generate_api_key()
+        super().save_model(request, obj, form, change)

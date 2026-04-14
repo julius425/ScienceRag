@@ -8,6 +8,7 @@ env = environ.Env()
 environ.Env.read_env(Path(__file__).resolve().parent.parent.parent / ".env.local")
 
 DEBUG = True
+ALLOWED_HOSTS = ["*"]
 
 try:
     import debug_toolbar  # noqa: F401

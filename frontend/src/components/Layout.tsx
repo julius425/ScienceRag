@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { FlaskConical, FileText, KeyRound, MessageSquare } from "lucide-react";
+import { FlaskConical, FileText, KeyRound, MessageSquare, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 
 const nav = [
   { to: "/", icon: MessageSquare, label: "Query" },
@@ -38,10 +39,17 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="px-6 py-4 border-t">
-          <p className="text-xs text-muted-foreground">
+        <div className="px-3 py-4 border-t space-y-3">
+          <p className="px-3 text-xs text-muted-foreground">
             Raman Spectroscopy RAG
           </p>
+          <button
+            onClick={() => api.auth.logout()}
+            className="flex w-full items-center gap-3 px-3 py-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
         </div>
       </aside>
       <main className="flex-1 overflow-auto">

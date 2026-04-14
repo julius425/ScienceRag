@@ -2,22 +2,36 @@ import type { APIKeyCreated, PaperListResponse, RAGResponse } from "@/types";
 
 const BASE_URL = "/api/v1";
 
-function getApiKey(): string {
-  return localStorage.getItem("api_key") ?? "";
+export function getToken(): string {
+  return localStorage.getItem("access_token") ?? "";
+}
+
+export function setToken(token: string): void {
+  localStorage.setItem("access_token", token);
+}
+
+export function clearToken(): void {
+  localStorage.removeItem("access_token");
 }
 
 async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const apiKey = getApiKey();
+  const token = getToken();
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers: {
-      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
   });
+
+  if (res.status === 401) {
+    clearToken();
+    window.location.href = "/login";
+    throw new Error("Unauthorized");
+  }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: res.statusText }));
@@ -29,6 +43,26 @@ async function request<T>(
 }
 
 export const api = {
+  auth: {
+    async login(email: string, password: string): Promise<void> {
+      const res = await fetch(`${BASE_URL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(error.detail ?? "Login failed");
+      }
+      const data = await res.json();
+      setToken(data.access_token);
+    },
+    logout(): void {
+      clearToken();
+      window.location.href = "/login";
+    },
+  },
+
   papers: {
     list(limit = 20, offset = 0) {
       return request<PaperListResponse>(
