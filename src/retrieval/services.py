@@ -124,6 +124,14 @@ class QdrantService:
         ]
 
     def delete_paper_vectors(self, paper_id: str) -> None:
+        if not self._collection_exists():
+            logger.info(
+                "qdrant_vectors_delete_skipped",
+                paper_id=paper_id,
+                reason="collection_missing",
+            )
+            return
+
         self._client.delete(
             collection_name=self._collection,
             points_selector=qdrant_models.FilterSelector(

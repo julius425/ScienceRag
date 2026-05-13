@@ -1,18 +1,16 @@
 import uuid
+from typing import Annotated, Optional
 
 from django.core.files.base import ContentFile
-from ninja import File, Router, UploadedFile
+from ninja import File, Form, Router, UploadedFile
 from ninja.errors import HttpError
 
 from src.core.exceptions import (
-    PaperAlreadyExistsError,
-    PaperFileTooLargeError,
     PaperNotFoundError,
 )
 from src.papers.models import Paper, PaperStatus
 from src.papers.repositories import PaperRepository
 from src.papers.schemas import (
-    PaperCreateSchema,
     PaperListResponseSchema,
     PaperResponseSchema,
 )
@@ -25,26 +23,35 @@ _repo = PaperRepository()
 @router.post("", response={201: PaperResponseSchema})
 def create_paper(
     request,
-    payload: PaperCreateSchema,
     file: UploadedFile = File(...),
+    title: Annotated[str, Form()] = ...,
+    authors: Annotated[str, Form()] = "",
+    abstract: Annotated[str, Form()] = "",
+    doi: Annotated[Optional[str], Form()] = None,
+    arxiv_id: Annotated[Optional[str], Form()] = None,
+    year: Annotated[Optional[int], Form()] = None,
+    journal: Annotated[str, Form()] = "",
+    keywords: Annotated[str, Form()] = "",
 ):
-    from src.core.exceptions import PaperAlreadyExistsError
     from src.papers.tasks import ingest_paper_task
 
-    if payload.doi:
-        existing = _repo.get_by_doi(payload.doi)
+    authors_list = [a.strip() for a in authors.split(",") if a.strip()] if authors else []
+    keywords_list = [k.strip() for k in keywords.split(",") if k.strip()] if keywords else []
+
+    if doi:
+        existing = _repo.get_by_doi(doi)
         if existing:
-            raise HttpError(409, f"Paper with DOI {payload.doi} already exists")
+            raise HttpError(409, f"Paper with DOI {doi} already exists")
 
     paper = Paper.objects.create(
-        title=payload.title,
-        authors=payload.authors,
-        abstract=payload.abstract,
-        doi=payload.doi or None,
-        arxiv_id=payload.arxiv_id or None,
-        year=payload.year,
-        journal=payload.journal,
-        keywords=payload.keywords,
+        title=title,
+        authors=authors_list,
+        abstract=abstract,
+        doi=doi or None,
+        arxiv_id=arxiv_id or None,
+        year=year,
+        journal=journal,
+        keywords=keywords_list,
         status=PaperStatus.PENDING,
     )
 
@@ -57,8 +64,8 @@ def create_paper(
 
 @router.get("", response=PaperListResponseSchema)
 def list_papers(request, limit: int = 20, offset: int = 0):
-    total = _repo.count_ready()
-    items = _repo.list_ready(limit=limit, offset=offset)
+    total = _repo.count_all()
+    items = _repo.list_all(limit=limit, offset=offset)
     return PaperListResponseSchema(
         items=items,
         total=total,

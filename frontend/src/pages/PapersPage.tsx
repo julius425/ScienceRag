@@ -61,6 +61,11 @@ function UploadDialog({
     const form = e.currentTarget;
     const fd = new FormData(form);
     if (!fd.get("file")) return;
+    for (const key of Array.from(fd.keys())) {
+      if (key === "file") continue;
+      const value = fd.get(key);
+      if (typeof value === "string" && value === "") fd.delete(key);
+    }
     setLoading(true);
     setError(null);
     try {

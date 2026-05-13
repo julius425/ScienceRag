@@ -124,6 +124,8 @@ OPENAI_API_KEY = env("OPENAI_API_KEY", default="")
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://ollama:11434")
 OLLAMA_MODEL = env("OLLAMA_MODEL", default="llama3.2")
+DEEPSEEK_API_KEY = env("DEEPSEEK_API_KEY", default="")
+DEEPSEEK_BASE_URL = env("DEEPSEEK_BASE_URL", default="https://api.deepseek.com")
 
 EMBEDDING_PROVIDER = env("EMBEDDING_PROVIDER", default="openai")
 EMBEDDING_MODEL = env("EMBEDDING_MODEL", default="text-embedding-3-small")

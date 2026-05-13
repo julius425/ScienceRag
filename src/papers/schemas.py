@@ -33,18 +33,8 @@ class PaperResponseSchema(Schema):
     updated_at: datetime
 
 
-class PaperListSchema(Schema):
-    id: uuid.UUID
-    title: str
-    authors: list[str]
-    status: PaperStatus
-    chunk_count: int
-    year: int | None
-    created_at: datetime
-
-
 class PaperListResponseSchema(Schema):
-    items: list[PaperListSchema]
+    items: list[PaperResponseSchema]
     total: int
     limit: int
     offset: int

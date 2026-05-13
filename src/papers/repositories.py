@@ -19,6 +19,14 @@ class PaperRepository:
     def get_by_file_hash(self, file_hash: str) -> Paper | None:
         return Paper.objects.filter(file_hash=file_hash).first()
 
+    def list_all(self, limit: int = 100, offset: int = 0) -> list[Paper]:
+        return list(
+            Paper.objects.order_by("-created_at")[offset : offset + limit]
+        )
+
+    def count_all(self) -> int:
+        return Paper.objects.count()
+
     def list_ready(self, limit: int = 100, offset: int = 0) -> list[Paper]:
         return list(
             Paper.objects.filter(status=PaperStatus.READY)[offset : offset + limit]

@@ -17,7 +17,7 @@ services:
       dockerfile: docker/Dockerfile.local
     volumes:
       - .:/app
-      - /app/.venv
+      - venv_web:/app/.venv
       - media_local:/app/media
     ports:
       - "8000:8000"
@@ -42,7 +42,7 @@ services:
       dockerfile: docker/Dockerfile.local
     volumes:
       - .:/app
-      - /app/.venv
+      - venv_celery:/app/.venv
       - media_local:/app/media
     env_file:
       - .env.local
@@ -58,7 +58,7 @@ services:
       dockerfile: docker/Dockerfile.local
     volumes:
       - .:/app
-      - /app/.venv
+      - venv_celery_beat:/app/.venv
     env_file:
       - .env.local
     environment:
@@ -131,11 +131,11 @@ services:
       - "6333:6333"
       - "6334:6334"
 
-  mailhog:
-    image: mailhog/mailhog
-    ports:
-      - "1025:1025"
-      - "8025:8025"
+  # mailhog:
+  #   image: mailhog/mailhog
+  #   ports:
+  #     - "1025:1025"
+  #     - "8025:8025"
 
 volumes:
   postgres_local:
@@ -143,3 +143,6 @@ volumes:
   redis_local:
   qdrant_local:
   media_local:
+  venv_web:
+  venv_celery:
+  venv_celery_beat:
